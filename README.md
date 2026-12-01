@@ -21,7 +21,7 @@ A tiny Windows tray utility that switches between your **active audio output dev
 ## Build and run
 
 ```bash
-git clone https://github.com/NASR/NexSoundSwitch.git
+git clone https://github.com/Nexnasr/NexSoundSwitch.git
 cd NexSoundSwitch
 dotnet build -c Release
 ./bin/Release/net9.0-windows/NexSoundSwitch.exe
@@ -75,4 +75,4 @@ dotnet build -c Release
 
 ## Developer
 
-NASR — https://github.com/NASR
+NASR — https://github.com/Nexnasr
