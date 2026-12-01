@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>NexSoundSwitch</RootNamespace>
+    <AssemblyName>NexSoundSwitch</AssemblyName>
+    <ApplicationIcon>Assets\NexSoundSwitch.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationDefaultFont>Segoe UI, 9pt</ApplicationDefaultFont>
+    <Product>NexSoundSwitch</Product>
+    <AssemblyTitle>NexSoundSwitch</AssemblyTitle>
+    <Description>A lightweight tray utility that switches between active audio output devices with a global hotkey.</Description>
+    <Company>NASR</Company>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\NexSoundSwitch.ico" LogicalName="NexSoundSwitch.AppIcon.ico" />
+    <EmbeddedResource Include="Assets\logo.png" LogicalName="NexSoundSwitch.Logo.png" />
+  </ItemGroup>
+
+</Project>
