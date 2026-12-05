@@ -7,7 +7,7 @@ using NexSoundSwitch.UI;
 namespace NexSoundSwitch;
 
 /// <summary>
-/// Owns the notification-area icon, the context menu, the global hotkey and the settings.
+/// Owns the notification-area icon, the context menu, the global hotkeys and the settings.
 /// There is no main window: the app lives only in the tray.
 /// </summary>
 internal sealed class TrayApplicationContext : ApplicationContext
@@ -16,6 +16,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private readonly SettingsStore _settingsStore = new();
     private readonly AudioDeviceManager _audio = new();
+    private readonly MultiOutputEngine _multiOutput = new();
     private readonly HotkeyWindow _hotkeyWindow = new();
     private readonly ContextMenuStrip _menu = new();
     private readonly AppSettings _settings;
@@ -25,20 +26,30 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private ToolStripMenuItem _nextDeviceItem = null!;
     private ToolStripMenuItem _devicesItem = null!;
+    private ToolStripMenuItem _multiOutputItem = null!;
+    private ToolStripMenuItem _multiOutputDevicesItem = null!;
     private ToolStripMenuItem _autoStartItem = null!;
 
     private NotifyIcon _trayIcon = null!;
     private Hotkey _hotkey;
+    private Hotkey _multiOutputHotkey;
 
     public TrayApplicationContext()
     {
         _settings = _settingsStore.Load();
+        _settings.MultiOutputDeviceIds ??= new List<string>();
+
         _strings = Strings.For(
             LanguageExtensions.ParseSettingValue(_settings.Language)
             ?? LanguageExtensions.DetectFromOperatingSystem());
 
         _hotkey = Hotkey.TryParse(_settings.Hotkey, out var parsedHotkey) ? parsedHotkey : Hotkey.Default;
         _settings.Hotkey = _hotkey.ToString();
+
+        _multiOutputHotkey = Hotkey.TryParse(_settings.MultiOutputHotkey, out var parsedMultiOutputHotkey)
+            ? parsedMultiOutputHotkey
+            : Hotkey.MultiOutputDefault;
+        _settings.MultiOutputHotkey = _multiOutputHotkey.ToString();
 
         try
         {
@@ -70,13 +81,30 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _trayIcon.MouseClick += OnTrayIconMouseClick;
 
         _hotkeyWindow.HotkeyPressed += (_, _) => SwitchToNextDevice();
+        _hotkeyWindow.MultiOutputHotkeyPressed += (_, _) => ToggleMultiOutput();
+        _multiOutput.Interrupted += OnMultiOutputInterrupted;
 
         if (!_hotkeyWindow.Register(_hotkey))
         {
             ShowBalloon(string.Format(_strings.HotkeyUnavailableFormat, _hotkey), ToolTipIcon.Warning);
         }
 
+        if (!_hotkeyWindow.RegisterMultiOutput(_multiOutputHotkey))
+        {
+            ShowBalloon(string.Format(_strings.HotkeyUnavailableFormat, _multiOutputHotkey), ToolTipIcon.Warning);
+        }
+
         RefreshStatus();
+
+        // Mirroring is restored once the message loop (and the WinForms synchronization
+        // context) is running, so NAudio callbacks come back on the UI thread.
+        Application.Idle += OnFirstIdle;
+    }
+
+    private void OnFirstIdle(object? sender, EventArgs e)
+    {
+        Application.Idle -= OnFirstIdle;
+        RestoreMultiOutput();
     }
 
     private void BuildMenu()
@@ -97,6 +125,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _nextDeviceItem = new ToolStripMenuItem(_strings.SwitchToNext, null, (_, _) => SwitchToNextDevice());
         _devicesItem = new ToolStripMenuItem(_strings.OutputDevices);
+        _multiOutputItem = new ToolStripMenuItem(_strings.MultiOutputMenu, null, (_, _) => ToggleMultiOutput());
+        _multiOutputDevicesItem = new ToolStripMenuItem(_strings.MultiOutputDevices);
 
         var languageItem = new ToolStripMenuItem(_strings.LanguageMenu);
         languageItem.DropDownItems.AddRange(new ToolStripItem[]
@@ -126,6 +156,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
             new ToolStripSeparator(),
             _nextDeviceItem,
             _devicesItem,
+            new ToolStripSeparator(),
+            _multiOutputItem,
+            _multiOutputDevicesItem,
             new ToolStripSeparator(),
             languageItem,
             _autoStartItem,
@@ -162,8 +195,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void RefreshMenuState()
     {
         _nextDeviceItem.ShortcutKeyDisplayString = _hotkey.ToString();
+        _multiOutputItem.ShortcutKeyDisplayString = _multiOutputHotkey.ToString();
+        _multiOutputItem.Checked = _multiOutput.IsRunning;
         _autoStartItem.Checked = _settings.StartWithWindows;
         RebuildDevicesMenu();
+        RebuildMultiOutputMenu();
     }
 
     private void RebuildDevicesMenu()
@@ -200,6 +236,58 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
+    private void RebuildMultiOutputMenu()
+    {
+        _multiOutputDevicesItem.DropDownItems.Clear();
+
+        IReadOnlyList<AudioOutputDevice> devices;
+        try
+        {
+            devices = _audio.GetOutputDevices();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            devices = Array.Empty<AudioOutputDevice>();
+        }
+
+        var currentId = _multiOutput.IsRunning
+            ? _multiOutput.CaptureDeviceId
+            : SafeDefaultDeviceId();
+
+        var others = devices
+            .Where(device => !string.Equals(device.Id, currentId, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        if (others.Length == 0)
+        {
+            _multiOutputDevicesItem.DropDownItems.Add(new ToolStripMenuItem(_strings.MultiOutputNoOtherDevices) { Enabled = false });
+            return;
+        }
+
+        var selected = _settings.MultiOutputDeviceIds;
+
+        foreach (var device in others)
+        {
+            _multiOutputDevicesItem.DropDownItems.Add(new ToolStripMenuItem(device.Name, null, (_, _) => ToggleMultiOutputDevice(device.Id))
+            {
+                Checked = selected.Contains(device.Id, StringComparer.OrdinalIgnoreCase),
+                CheckOnClick = false,
+            });
+        }
+    }
+
+    private string? SafeDefaultDeviceId()
+    {
+        try
+        {
+            return _audio.GetDefaultDevice()?.Id;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            return null;
+        }
+    }
+
     private void SwitchToNextDevice()
     {
         SwitchResult result;
@@ -231,6 +319,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         RefreshStatus();
+        FollowDefaultDeviceChange();
     }
 
     private void SelectDevice(AudioOutputDevice device)
@@ -252,6 +341,158 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         RefreshStatus();
+        FollowDefaultDeviceChange();
+    }
+
+    /// <summary>Mirroring captures the default device, so it has to restart when that device changes.</summary>
+    private void FollowDefaultDeviceChange()
+    {
+        if (!_multiOutput.IsRunning)
+        {
+            return;
+        }
+
+        if (_multiOutput.Start(_settings.MultiOutputDeviceIds).Outcome == MultiOutputStartOutcome.Started)
+        {
+            _settings.MultiOutputDeviceIds = _multiOutput.TargetDeviceIds.ToList();
+            _settingsStore.Save(_settings);
+            return;
+        }
+
+        StopMultiOutput(notify: false);
+    }
+
+    private void ToggleMultiOutput()
+    {
+        if (_multiOutput.IsRunning)
+        {
+            StopMultiOutput(notify: true);
+            return;
+        }
+
+        StartMultiOutput();
+    }
+
+    private void StartMultiOutput()
+    {
+        var targetIds = _settings.MultiOutputDeviceIds.Count > 0
+            ? _settings.MultiOutputDeviceIds
+            : GetDefaultTargetIds();
+
+        if (targetIds.Count == 0)
+        {
+            ShowBalloon(_strings.MultiOutputNoSelection, ToolTipIcon.Warning);
+            return;
+        }
+
+        if (_multiOutput.Start(targetIds).Outcome != MultiOutputStartOutcome.Started)
+        {
+            ShowBalloon(_strings.MultiOutputFailed, ToolTipIcon.Warning);
+            return;
+        }
+
+        _settings.MultiOutputEnabled = true;
+        _settings.MultiOutputDeviceIds = _multiOutput.TargetDeviceIds.ToList();
+        _settingsStore.Save(_settings);
+        ShowMultiOutputOn();
+        RefreshStatus();
+    }
+
+    private void StopMultiOutput(bool notify)
+    {
+        var wasRunning = _multiOutput.IsRunning;
+        _multiOutput.Stop();
+
+        _settings.MultiOutputEnabled = false;
+        _settingsStore.Save(_settings);
+
+        if (notify && wasRunning)
+        {
+            ShowBalloon(_strings.MultiOutputOff, ToolTipIcon.Info);
+        }
+
+        RefreshStatus();
+    }
+
+    private void ToggleMultiOutputDevice(string deviceId)
+    {
+        var ids = new List<string>(_settings.MultiOutputDeviceIds);
+        var index = ids.FindIndex(id => string.Equals(id, deviceId, StringComparison.OrdinalIgnoreCase));
+
+        if (index >= 0)
+        {
+            ids.RemoveAt(index);
+        }
+        else
+        {
+            ids.Add(deviceId);
+        }
+
+        _settings.MultiOutputDeviceIds = ids;
+        _settingsStore.Save(_settings);
+
+        if (!_multiOutput.IsRunning)
+        {
+            return;
+        }
+
+        if (_multiOutput.Start(ids).Outcome != MultiOutputStartOutcome.Started)
+        {
+            StopMultiOutput(notify: false);
+            return;
+        }
+
+        _settings.MultiOutputDeviceIds = _multiOutput.TargetDeviceIds.ToList();
+        _settingsStore.Save(_settings);
+        ShowMultiOutputOn();
+    }
+
+    private List<string> GetDefaultTargetIds()
+    {
+        try
+        {
+            var defaultId = _audio.GetDefaultDevice()?.Id;
+            return _audio.GetOutputDevices()
+                .Where(device => !string.Equals(device.Id, defaultId, StringComparison.OrdinalIgnoreCase))
+                .Select(device => device.Id)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            return new List<string>();
+        }
+    }
+
+    private void OnMultiOutputInterrupted(object? sender, string deviceName)
+    {
+        _multiOutput.Stop();
+
+        _settings.MultiOutputEnabled = false;
+        _settingsStore.Save(_settings);
+
+        ShowBalloon(string.Format(_strings.MultiOutputInterruptedFormat, deviceName), ToolTipIcon.Warning);
+        RefreshStatus();
+    }
+
+    private void ShowMultiOutputOn()
+    {
+        var names = _multiOutput.TargetDeviceNames;
+        ShowBalloon(string.Format(_strings.MultiOutputOnFormat, string.Join(" + ", names)), ToolTipIcon.Info);
+    }
+
+    private void RestoreMultiOutput()
+    {
+        if (!_settings.MultiOutputEnabled)
+        {
+            return;
+        }
+
+        if (_settings.MultiOutputDeviceIds.Count == 0 ||
+            _multiOutput.Start(_settings.MultiOutputDeviceIds).Outcome != MultiOutputStartOutcome.Started)
+        {
+            _settings.MultiOutputEnabled = false;
+            _settingsStore.Save(_settings);
+        }
     }
 
     private void ToggleAutoStart()
@@ -273,7 +514,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         ShowBalloon(enabled ? _strings.AutoStartEnabled : _strings.AutoStartDisabled, ToolTipIcon.Info);
     }
 
-    private bool ApplyHotkey(Hotkey hotkey)
+    private bool ApplyHotkeys(Hotkey hotkey, Hotkey multiOutputHotkey)
     {
         if (!_hotkeyWindow.Register(hotkey))
         {
@@ -281,15 +522,29 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return false;
         }
 
+        if (!_hotkeyWindow.RegisterMultiOutput(multiOutputHotkey))
+        {
+            _hotkeyWindow.Register(_hotkey);
+            _hotkeyWindow.RegisterMultiOutput(_multiOutputHotkey);
+            return false;
+        }
+
         _hotkey = hotkey;
+        _multiOutputHotkey = multiOutputHotkey;
         _settings.Hotkey = hotkey.ToString();
+        _settings.MultiOutputHotkey = multiOutputHotkey.ToString();
         _settingsStore.Save(_settings);
         return true;
     }
 
     private void ShowSettings()
     {
-        using var form = new SettingsForm(_strings, _hotkey, _settings.StartWithWindows, ApplyHotkey);
+        using var form = new SettingsForm(
+            _strings,
+            _hotkey,
+            _multiOutputHotkey,
+            _settings.StartWithWindows,
+            ApplyHotkeys);
 
         if (form.ShowDialog() != DialogResult.OK)
         {
@@ -355,6 +610,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void ExitApplication()
     {
+        _multiOutput.Dispose();
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _hotkeyWindow.Dispose();

@@ -7,9 +7,10 @@ namespace NexSoundSwitch.Core;
 /// </summary>
 internal sealed class HotkeyWindow : NativeWindow, IDisposable
 {
-    private const int HotkeyId = 0x4E53; // "NS"
+    private const int SwitchHotkeyId = 0x4E53; // "NS"
+    private const int MultiOutputHotkeyId = 0x4E54;
 
-    private bool _registered;
+    private readonly HashSet<int> _registered = new();
 
     public HotkeyWindow()
     {
@@ -25,43 +26,72 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
         });
     }
 
+    /// <summary>Raised when the switch-to-next-device shortcut is pressed.</summary>
     public event EventHandler? HotkeyPressed;
 
-    public bool Register(Hotkey hotkey)
+    /// <summary>Raised when the multi-output shortcut is pressed.</summary>
+    public event EventHandler? MultiOutputHotkeyPressed;
+
+    public bool Register(Hotkey hotkey) => Register(SwitchHotkeyId, hotkey);
+
+    public bool RegisterMultiOutput(Hotkey hotkey) => Register(MultiOutputHotkeyId, hotkey);
+
+    public void Unregister()
     {
-        Unregister();
+        Unregister(SwitchHotkeyId);
+        Unregister(MultiOutputHotkeyId);
+    }
+
+    private bool Register(int id, Hotkey hotkey)
+    {
+        Unregister(id);
 
         if (!hotkey.IsValid || Handle == IntPtr.Zero)
         {
             return false;
         }
 
-        _registered = NativeMethods.RegisterHotKey(
+        var registered = NativeMethods.RegisterHotKey(
             Handle,
-            HotkeyId,
+            id,
             hotkey.Modifiers | HotkeyModifiers.NoRepeat,
             hotkey.Key);
 
-        return _registered;
+        if (registered)
+        {
+            _registered.Add(id);
+        }
+
+        return registered;
     }
 
-    public void Unregister()
+    private void Unregister(int id)
     {
-        if (!_registered || Handle == IntPtr.Zero)
+        if (!_registered.Remove(id) || Handle == IntPtr.Zero)
         {
             return;
         }
 
-        NativeMethods.UnregisterHotKey(Handle, HotkeyId);
-        _registered = false;
+        NativeMethods.UnregisterHotKey(Handle, id);
     }
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == NativeMethods.WmHotkey && m.WParam.ToInt32() == HotkeyId)
+        if (m.Msg == NativeMethods.WmHotkey)
         {
-            HotkeyPressed?.Invoke(this, EventArgs.Empty);
-            return;
+            var id = m.WParam.ToInt32();
+
+            if (id == SwitchHotkeyId)
+            {
+                HotkeyPressed?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
+            if (id == MultiOutputHotkeyId)
+            {
+                MultiOutputHotkeyPressed?.Invoke(this, EventArgs.Empty);
+                return;
+            }
         }
 
         base.WndProc(ref m);

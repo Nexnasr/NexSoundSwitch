@@ -19,6 +19,8 @@ internal readonly record struct Hotkey(Keys Key, HotkeyModifiers Modifiers)
 {
     public static Hotkey Default => new(Keys.S, HotkeyModifiers.Control | HotkeyModifiers.Alt);
 
+    public static Hotkey MultiOutputDefault => new(Keys.M, HotkeyModifiers.Control | HotkeyModifiers.Alt);
+
     public bool IsValid => Key != Keys.None && (Modifiers & ~HotkeyModifiers.NoRepeat) != HotkeyModifiers.None;
 
     public override string ToString()

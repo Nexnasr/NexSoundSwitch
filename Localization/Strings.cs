@@ -11,6 +11,9 @@ internal sealed class Strings
     public string SwitchToNext { get; init; } = string.Empty;
     public string OutputDevices { get; init; } = string.Empty;
     public string NoActiveDevices { get; init; } = string.Empty;
+    public string MultiOutputMenu { get; init; } = string.Empty;
+    public string MultiOutputDevices { get; init; } = string.Empty;
+    public string MultiOutputNoOtherDevices { get; init; } = string.Empty;
     public string LanguageMenu { get; init; } = string.Empty;
     public string Arabic { get; init; } = string.Empty;
     public string English { get; init; } = string.Empty;
@@ -30,6 +33,11 @@ internal sealed class Strings
     public string AutoStartEnabled { get; init; } = string.Empty;
     public string AutoStartDisabled { get; init; } = string.Empty;
     public string AutoStartErrorFormat { get; init; } = string.Empty;
+    public string MultiOutputOnFormat { get; init; } = string.Empty;
+    public string MultiOutputOff { get; init; } = string.Empty;
+    public string MultiOutputNoSelection { get; init; } = string.Empty;
+    public string MultiOutputFailed { get; init; } = string.Empty;
+    public string MultiOutputInterruptedFormat { get; init; } = string.Empty;
 
     // About dialog
     public string AboutTitleFormat { get; init; } = string.Empty;
@@ -45,9 +53,11 @@ internal sealed class Strings
     public string SettingsTitleFormat { get; init; } = string.Empty;
     public string SettingsHeading { get; init; } = string.Empty;
     public string GlobalHotkey { get; init; } = string.Empty;
+    public string MultiOutputHotkey { get; init; } = string.Empty;
     public string HotkeyHint { get; init; } = string.Empty;
     public string AddModifier { get; init; } = string.Empty;
     public string HotkeyTakenFormat { get; init; } = string.Empty;
+    public string HotkeyPairTaken { get; init; } = string.Empty;
     public string Save { get; init; } = string.Empty;
     public string Cancel { get; init; } = string.Empty;
 
@@ -61,6 +71,9 @@ internal sealed class Strings
         SwitchToNext = "Switch to next output device",
         OutputDevices = "Output devices",
         NoActiveDevices = "No active output devices",
+        MultiOutputMenu = "Play on multiple devices",
+        MultiOutputDevices = "Multi-output devices",
+        MultiOutputNoOtherDevices = "Connect another output device to use multi-output",
         LanguageMenu = "Language",
         Arabic = "العربية",
         English = "English",
@@ -79,10 +92,15 @@ internal sealed class Strings
         AutoStartEnabled = "NexSoundSwitch will start with Windows.",
         AutoStartDisabled = "NexSoundSwitch will no longer start with Windows.",
         AutoStartErrorFormat = "Could not update the Windows startup entry: {0}",
+        MultiOutputOnFormat = "Sound is playing on: {0}",
+        MultiOutputOff = "Multi-output stopped. Audio is back on a single device.",
+        MultiOutputNoSelection = "Select at least one other output device for multi-output.",
+        MultiOutputFailed = "Multi-output could not be started.",
+        MultiOutputInterruptedFormat = "Multi-output stopped because \"{0}\" is no longer available.",
 
         AboutTitleFormat = "About {0}",
         VersionLineFormat = "{0}  ·  Windows tray utility",
-        AboutDescription = "Switches between your active audio output devices with a global hotkey.\nRuns quietly in the notification area with no main window.",
+        AboutDescription = "Switches between your active audio output devices with a global hotkey, or plays the same sound on several devices at once.\nRuns quietly in the notification area with no main window.",
         Developer = "Developer",
         Project = "Project",
         TechLine = "C#  ·  .NET  ·  NAudio",
@@ -92,9 +110,11 @@ internal sealed class Strings
         SettingsTitleFormat = "{0} settings",
         SettingsHeading = "Settings",
         GlobalHotkey = "Global hotkey",
-        HotkeyHint = "Click the field, then press the key combination you want.",
+        MultiOutputHotkey = "Multi-output shortcut",
+        HotkeyHint = "Click a field, then press the key combination you want.",
         AddModifier = "Add at least one modifier key (Ctrl, Alt, Shift or Win).",
         HotkeyTakenFormat = "\"{0}\" is already used by another application. Try another combination.",
+        HotkeyPairTaken = "One of these shortcuts is already used by another application. Try other combinations.",
         Save = "Save",
         Cancel = "Cancel",
     };
@@ -106,6 +126,9 @@ internal sealed class Strings
         SwitchToNext = "التبديل إلى جهاز الإخراج التالي",
         OutputDevices = "أجهزة الإخراج",
         NoActiveDevices = "لا توجد أجهزة إخراج نشطة",
+        MultiOutputMenu = "التشغيل على عدة أجهزة",
+        MultiOutputDevices = "أجهزة التشغيل المتعدد",
+        MultiOutputNoOtherDevices = "وصّل جهاز إخراج آخر لاستخدام التشغيل المتعدد",
         LanguageMenu = "اللغة",
         Arabic = "العربية",
         English = "English",
@@ -124,10 +147,15 @@ internal sealed class Strings
         AutoStartEnabled = "سيبدأ NexSoundSwitch مع تشغيل Windows.",
         AutoStartDisabled = "لن يبدأ NexSoundSwitch مع تشغيل Windows بعد الآن.",
         AutoStartErrorFormat = "تعذّر تحديث إعداد بدء التشغيل: {0}",
+        MultiOutputOnFormat = "الصوت يعمل الآن على: {0}",
+        MultiOutputOff = "تم إيقاف التشغيل المتعدد. عاد الصوت إلى جهاز واحد.",
+        MultiOutputNoSelection = "اختر جهاز إخراج آخر واحداً على الأقل للتشغيل المتعدد.",
+        MultiOutputFailed = "تعذّر بدء التشغيل المتعدد.",
+        MultiOutputInterruptedFormat = "تم إيقاف التشغيل المتعدد لأن \"{0}\" لم يعد متاحاً.",
 
         AboutTitleFormat = "حول {0}",
         VersionLineFormat = "{0}  ·  أداة في شريط المهام",
-        AboutDescription = "يبدّل بين أجهزة إخراج الصوت النشطة عبر اختصار لوحة مفاتيح عالمي.\nيعمل بهدوء في منطقة الإشعارات دون نافذة رئيسية.",
+        AboutDescription = "يبدّل بين أجهزة إخراج الصوت النشطة عبر اختصار لوحة مفاتيح عالمي، أو يشغّل الصوت نفسه على عدة أجهزة في الوقت ذاته.\nيعمل بهدوء في منطقة الإشعارات دون نافذة رئيسية.",
         Developer = "المطوّر",
         Project = "المشروع",
         TechLine = "C#  ·  .NET  ·  NAudio",
@@ -137,9 +165,11 @@ internal sealed class Strings
         SettingsTitleFormat = "إعدادات {0}",
         SettingsHeading = "الإعدادات",
         GlobalHotkey = "اختصار لوحة المفاتيح العالمي",
-        HotkeyHint = "اضغط على الحقل ثم اضغط تركيبة المفاتيح التي تريدها.",
+        MultiOutputHotkey = "اختصار التشغيل المتعدد",
+        HotkeyHint = "اضغط على حقل ثم اضغط تركيبة المفاتيح التي تريدها.",
         AddModifier = "أضف مفتاحاً مساعداً واحداً على الأقل (Ctrl أو Alt أو Shift أو Win).",
         HotkeyTakenFormat = "\"{0}\" مستخدم بالفعل بواسطة تطبيق آخر. جرّب تركيبة أخرى.",
+        HotkeyPairTaken = "أحد هذين الاختصارين مستخدم بالفعل بواسطة تطبيق آخر. جرّب تركيبات أخرى.",
         Save = "حفظ",
         Cancel = "إلغاء",
     };
